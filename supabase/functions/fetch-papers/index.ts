@@ -1,10 +1,10 @@
-// 使用 TwitterAPI.io 抓取热门 AI 论文（更严格版）
-// 文档: https://docs.twitterapi.io/
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
-// TwitterAPI.io 配置 - 需要在 Supabase Secrets 中设置
-const TWITTERAPI_IO_KEY = Deno.env.get("TWITTERAPI_IO_KEY") || "";
+// 新密钥只用于论文搜索，不把旧密钥发给其他服务。
+const paperKey = Deno.env.get("PAPER_BLIPBIRD_KEY")?.trim();
+const searchKey = paperKey || Deno.env.get("TWITTERAPI_IO_KEY");
+const searchOrigin = paperKey ? "https://api.blipbird.com" : "https://api.twitterapi.io";
 
 // Supabase 配置
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";
@@ -46,7 +46,8 @@ interface TwitterAPITweet {
   entities?: {
     urls?: Array<{
       url: string;
-      expandedUrl: string;
+      expandedUrl?: string;
+      expanded_url?: string;
       displayUrl: string;
     }>;
   };
@@ -192,7 +193,7 @@ function extractPaperInfo(tweet: TwitterAPITweet): { title?: string; url?: strin
 
   const expandedUrls =
     tweet.entities?.urls
-      ?.map((u) => u?.expandedUrl)
+      ?.map((u) => u?.expandedUrl || u?.expanded_url)
       .filter((u): u is string => Boolean(u)) ?? [];
 
   // 候选 URL：先从 entities 里找，再 fallback 到正文里的链接
@@ -228,8 +229,8 @@ serve(async (req) => {
 
   try {
     // 检查 API 配置
-    if (!TWITTERAPI_IO_KEY) {
-      throw new Error("TwitterAPI.io API key not configured. Please set TWITTERAPI_IO_KEY in Supabase Secrets.");
+    if (!searchKey) {
+      throw new Error("Paper search is not configured. Check Supabase Secrets.");
     }
     if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
       throw new Error("Supabase not configured. Please set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in Supabase Secrets.");
@@ -249,28 +250,30 @@ serve(async (req) => {
     const query = buildQuery({ minLikes, maxResults, keywords, minRetweets, minReplies, sinceHours });
     console.log("Search query:", query);
 
-    // 调用 TwitterAPI.io
-    const searchUrl = new URL("https://api.twitterapi.io/twitter/tweet/advanced_search");
+    // 只取一页热门结果，maxResults 用于本地过滤
+    const searchUrl = new URL("/twitter/tweet/advanced_search", searchOrigin);
     searchUrl.searchParams.set("query", query);
     searchUrl.searchParams.set("queryType", "Top"); // 关键：抓热门，不是抓最新一堆噪音
 
-    console.log("Fetching from TwitterAPI.io:", searchUrl.toString());
-
     const response = await fetch(searchUrl.toString(), {
       method: "GET",
+      redirect: "error",
+      signal: AbortSignal.timeout(15000),
       headers: {
-        "X-API-Key": TWITTERAPI_IO_KEY,
+        "X-API-Key": searchKey,
       },
     });
 
-    if (!response.ok) {
-      const errorText = await response.text();
-      console.error("TwitterAPI.io error:", errorText);
-      throw new Error(`TwitterAPI.io error: ${response.status} - ${errorText}`);
+    if (!paperKey && response.status === 410) {
+      throw new Error("TwitterAPI.io discontinued search (HTTP 410). Check paper search settings.");
     }
+    if (!response.ok) throw new Error(`Paper search failed (HTTP ${response.status})`);
 
-    const data = await response.json();
-    const tweets: TwitterAPITweet[] = Array.isArray(data?.tweets) ? data.tweets : [];
+    const data = await response.json().catch(() => null);
+    if (data?.status === "error" || !Array.isArray(data?.tweets)) {
+      throw new Error("Invalid paper search response");
+    }
+    const tweets: TwitterAPITweet[] = data.tweets;
 
     // 初始化 Supabase 客户端
     const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);

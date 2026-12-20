@@ -37,18 +37,14 @@ supabase db push
 在 Supabase 控制台 → Settings → Edge Functions → Secrets 中添加：
 
 ```
-TWITTER_BEARER_TOKEN=你的Twitter Bearer Token
-TWITTER_CONSUMER_KEY=你的Twitter Consumer Key
-TWITTER_CONSUMER_SECRET=你的Twitter Consumer Secret
+PAPER_BLIPBIRD_KEY=your_paper_search_key
 ANTHROPIC_API_KEY=你的Anthropic API Key
 ```
 
 或者使用 CLI：
 
 ```bash
-supabase secrets set TWITTER_BEARER_TOKEN=xxx
-supabase secrets set TWITTER_CONSUMER_KEY=xxx
-supabase secrets set TWITTER_CONSUMER_SECRET=xxx
+supabase secrets set PAPER_BLIPBIRD_KEY=your_paper_search_key
 supabase secrets set ANTHROPIC_API_KEY=xxx
 ```
 
@@ -88,14 +84,9 @@ curl -X POST https://your-project.supabase.co/functions/v1/publish-paper \
 
 ## 6. Twitter API 配置说明
 
-### 获取 Twitter API 凭证
+`fetch-papers` 使用第三方高级搜索，不读取 Twitter 开发者平台的 Bearer Token。TwitterAPI.io 已永久停服，原配置会返回 HTTP 410。要切换到 Blipbird，请在 Supabase Secrets 单独设置 `PAPER_BLIPBIRD_KEY`，不要放进前端配置。删除该变量即可恢复原来的 `TWITTERAPI_IO_KEY` 选择逻辑。
 
-1. 前往 [Twitter Developer Portal](https://developer.twitter.com/en/portal/dashboard)
-2. 创建一个项目和应用
-3. 获取以下凭证：
-   - **Consumer Key (API Key)**
-   - **Consumer Secret (API Secret)**
-   - **Bearer Token**
+每次调用只搜索一页热门推文，可能产生费用。`maxResults` 只限制筛选后写入的论文数量，不限制上游计费条数。
 
 ### 搜索查询语法
 
@@ -108,12 +99,6 @@ Edge Function 使用以下搜索查询：
 - `min_faves:100` - 只获取点赞数超过 100 的推文
 - `-is:retweet` - 排除转发
 - `lang:en` - 只搜索英文推文
-
-### Twitter API 限制
-
-- 免费版：每月 1500 条推文读取
-- Basic 版：每月 10000 条推文读取
-- 搜索 API 只能获取最近 7 天的推文
 
 ## 7. 数据库结构
 

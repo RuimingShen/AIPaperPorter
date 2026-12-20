@@ -4,7 +4,7 @@
 
 ## 📖 功能特性
 
-- **自动抓取**: 使用 Twitter API v2 搜索热门 AI 论文（点赞 > 100）
+- **自动抓取**: 使用 X 高级搜索抓取热门 AI 论文（点赞 > 100）
 - **AI 改写**: 调用 Claude API 将论文转为小红书爆款风格
 - **预览后台**: 可视化预览生成的图文内容
 - **模拟发布**: 一键模拟发布到小红书
@@ -68,9 +68,7 @@ VITE_SUPABASE_ANON_KEY=your_supabase_anon_key
 
 #### Supabase Secrets
 ```bash
-supabase secrets set TWITTER_BEARER_TOKEN=your_twitter_bearer_token
-supabase secrets set TWITTER_CONSUMER_KEY=your_consumer_key
-supabase secrets set TWITTER_CONSUMER_SECRET=your_consumer_secret
+supabase secrets set PAPER_BLIPBIRD_KEY=your_paper_search_key
 supabase secrets set ANTHROPIC_API_KEY=your_anthropic_api_key
 ```
 
@@ -96,11 +94,9 @@ npm run deploy
 
 ### Twitter API 配置
 
-1. 前往 [Twitter Developer Portal](https://developer.twitter.com/)
-2. 创建一个 App 并获取以下凭证：
-   - Consumer Key (API Key)
-   - Consumer Secret (API Secret)
-   - Bearer Token
+`fetch-papers` 使用第三方高级搜索，不读取 Twitter 开发者平台的 Bearer Token。TwitterAPI.io 已永久停服，原配置会返回 HTTP 410。要切换到 Blipbird，请在 Supabase Secrets 单独设置 `PAPER_BLIPBIRD_KEY`，不要放进前端配置。删除该变量即可恢复原来的 `TWITTERAPI_IO_KEY` 选择逻辑。
+
+每次调用只搜索一页热门推文，可能产生费用。`maxResults` 只限制筛选后写入的论文数量，不限制上游计费条数。
 
 ### Supabase 配置
 
